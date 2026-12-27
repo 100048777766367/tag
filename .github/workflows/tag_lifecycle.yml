@@ -4,6 +4,7 @@ on:
     branches: [ main ]
   schedule:
     - cron: '30 */4 * * *'
+  workflow_dispatch:
 permissions:
   contents: write
 jobs:
@@ -17,4 +18,6 @@ jobs:
         with:
           python-version: '3.14'
       - name: Chạy động cơ
+        env:
+          GH_PAT: ${{ secrets.GH_PAT }}
         run: python -B tag_engine.py
