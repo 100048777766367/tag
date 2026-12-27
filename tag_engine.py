@@ -1,11 +1,12 @@
 import ast, hashlib, json, os, re, subprocess, sys
 
 SHARED_DIR = "/tmp/bodhi_workspace"
+DISSECTOR_DIR = "/tmp/bodhi_dissector"
 TARGET_REPO = os.environ.get("TARGET_REPO", "retina")
 GH_TOKEN = os.environ.get("GH_PAT") or ""
 
 os.makedirs(SHARED_DIR, exist_ok=True)
-print(f"🏷️ [TAG ENGINE] Bắt đầu dán nhãn kết hợp KHUÔN MẪU và KINH NGHIỆM cho {TARGET_REPO}...")
+print(f"🏷️ [TAG ENGINE v2.1] Bắt đầu dán nhãn kết hợp KHUÔN MẪU và KINH NGHIỆM cho {TARGET_REPO}...")
 
 storage_dir = f"{SHARED_DIR}/storage"
 if not os.path.exists(storage_dir):
@@ -20,12 +21,37 @@ if not os.path.exists(storage_dir):
         sys.exit(1)
 
 
+def _sync_from_dissector() -> bool:
+    """Bridges open-dir/open-file/open-code outputs (/tmp/bodhi_dissector/*_out.json) into /tmp/bodhi_workspace/*_data.json."""
+    mapping = [
+        (f"{DISSECTOR_DIR}/dir_out.json", f"{SHARED_DIR}/dir_data.json", "directories"),
+        (f"{DISSECTOR_DIR}/file_out.json", f"{SHARED_DIR}/file_data.json", "files"),
+        (f"{DISSECTOR_DIR}/code_out.json", f"{SHARED_DIR}/code_data.json", None),
+    ]
+    if not all(os.path.exists(src) for src, _, _ in mapping):
+        return False
+
+    print(f"🔗 [TAG ENGINE] Phát hiện dữ liệu từ Đội Giải Phẫu ({DISSECTOR_DIR}/*_out.json), tự động đồng bộ...")
+    for src, dst, wrap_key in mapping:
+        with open(src, "r", encoding="utf-8") as fr:
+            payload = json.load(fr)
+        if wrap_key and isinstance(payload, list):
+            payload = {wrap_key: payload}
+        elif wrap_key and isinstance(payload, dict) and wrap_key not in payload:
+            payload = {wrap_key: payload.get("items", [])}
+        with open(dst, "w", encoding="utf-8") as fw:
+            json.dump(payload, fw, indent=2, ensure_ascii=False)
+    return True
+
+
 def ensure_raw_data(target_repo: str) -> None:
     required = [f"{SHARED_DIR}/dir_data.json", f"{SHARED_DIR}/file_data.json", f"{SHARED_DIR}/code_data.json"]
     if all(os.path.exists(p) for p in required):
         return
+    if _sync_from_dissector():
+        return
 
-    print(f"ℹ️ [TAG ENGINE] Không thấy dữ liệu quét sẵn trong {SHARED_DIR}, tự động quét {target_repo}...")
+    print(f"ℹ️ [TAG ENGINE] Không thấy dữ liệu quét sẵn trong {SHARED_DIR} hoặc {DISSECTOR_DIR}, tự động quét {target_repo}...")
     target_src = f"{SHARED_DIR}/target_src_{target_repo}"
     scan_root = target_src
     if not os.path.exists(target_src):
