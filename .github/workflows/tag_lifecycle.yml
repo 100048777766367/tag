@@ -1,18 +1,27 @@
 name: Tag Lifecycle
+
 on:
   push:
     branches: [ main ]
   schedule:
     - cron: '30 */4 * * *'
   workflow_dispatch:
+
 permissions:
   contents: write
+
+concurrency:
+  group: tag-lifecycle-sync
+  cancel-in-progress: false
+
 jobs:
   run-node:
     runs-on: ubuntu-latest
     steps:
       - name: Kéo mã nguồn
-        run: git clone --depth 1 https://github.com/${{ github.repository }}.git .
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 1
       - name: Thiết lập Python 3.14
         uses: actions/setup-python@v7
         with:
